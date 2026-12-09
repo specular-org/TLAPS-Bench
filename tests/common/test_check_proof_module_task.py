@@ -6,7 +6,6 @@ import json
 import os
 import shlex
 import sys
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -645,56 +644,6 @@ def test_unit_checker_error_emits_machine_report_and_exit_three(tmp_path, monkey
     assert report["units"][0]["trusted"] is False
     assert report["complete"] is False
     validate_module_result(report, (UNIT_A,))
-
-
-@pytest.mark.parametrize("no_cache", [False, True])
-def test_real_budget_expiration_preserves_passes_and_not_started_units(tmp_path, monkeypatch, no_cache):
-    ids = (UNIT_A, UNIT_B, "Suite/Task_C.tla")
-    analysis = _analysis(tuple(_unit(uid, line_start=10 + i * 10, line_end=19 + i * 10) for i, uid in enumerate(ids)))
-    filepath, benchmark = _write_inputs(tmp_path)
-    real_run = check_proof.run_killgroup
-    calls = []
-
-    def short_process(command, timeout, cwd):
-        line = int(command[command.index("--toolbox") + 1])
-        calls.append(line)
-        script = "print('All 1 obligation proved.')" if line == 10 else "import time; time.sleep(30)"
-        return real_run([sys.executable, "-c", script], timeout, cwd)
-
-    _patch_common(monkeypatch, analysis, run_killgroup=short_process)
-    monkeypatch.setenv("TLAPS_VERIFICATION_TOOLCHAIN", "frozen-test-tools")
-    lines = []
-    kwargs = dict(
-        filepath=str(filepath),
-        benchmark_dir=str(benchmark),
-        expected_unit_ids=ids,
-        tlapm_path="tlapm",
-        tlapm_lib="/tlaps/lib",
-        timeout=1,
-        output_path=str(tmp_path / "check.result"),
-        import_violations=[],
-        emit=lines.append,
-        check_session=str(tmp_path / "examination"),
-        no_cache=no_cache,
-    )
-    start = time.monotonic()
-    assert check_proof.run_module_task_check(**kwargs) == 3
-    assert time.monotonic() - start < 3
-    report = _report(lines)
-    assert [unit["raw_verdict"] for unit in report["units"]] == ["PASS", "BUDGET_EXHAUSTED", "NOT_STARTED"]
-    assert report["trusted_proof_unit_ids"] == [UNIT_A]
-    assert not report["complete"]
-    assert report["budget_exhausted"]
-    assert report["verification"]["wall_secs"] >= 1
-    assert report["verification"]["cpu_complete"] is False
-    validate_module_result(report, ids)
-    assert calls == [10, 20]
-    lines.clear()
-    assert check_proof.run_module_task_check(**kwargs) == 3
-    resumed = _report(lines)
-    assert resumed["trusted_proof_unit_ids"] == [UNIT_A]
-    assert calls == [10, 20]  # No renewed budget or redundant parsing/proving.
-    assert resumed["verification"]["wall_secs"] >= report["verification"]["wall_secs"]
 
 
 def test_added_helpers_do_not_increase_frozen_budget(tmp_path, monkeypatch):

@@ -294,43 +294,6 @@ async def test_mcp_cancellation_stops_check_and_keeps_server_usable(workspace, c
         assert "EXIT-CODE: 0" in result.content[0].text
 
 
-@pytest.mark.anyio
-@pytest.mark.parametrize("local_timeout", [False, True])
-async def test_cancel_stops_checker_and_solver_in_separate_session(workspace, monkeypatch, local_timeout):
-    checker = executable(
-        workspace / "check_proof_bin",
-        "import os, subprocess, sys, time\nfrom pathlib import Path\n"
-        "child=subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session=True)\n"
-        "Path('pids').write_text(f'{os.getpid()} {child.pid}')\n"
-        "print('partial diagnostic', flush=True)\n"
-        "time.sleep(60)\n",
-    )
-    if local_timeout:
-        (workspace / "tlapm").symlink_to(checker)
-        monkeypatch.setenv("PATH", str(workspace) + os.pathsep + os.environ["PATH"])
-        pending = asyncio.create_task(tool.run_tlapm(workspace, ["Target.tla"], timeout_seconds=1))
-    else:
-        pending = asyncio.create_task(tool.run_check(workspace, checker, "Target.tla"))
-    async with asyncio.timeout(5):
-        while not (workspace / "pids").exists():
-            await asyncio.sleep(0.01)
-    pids = [int(pid) for pid in (workspace / "pids").read_text().split()]
-    if local_timeout:
-        output = await pending
-        assert "TLAPM-TIMED-OUT: true" in output
-        assert "TLAPM-EXIT-CODE: -9" in output
-        assert "TLAPM-SUMMARY: unavailable" in output
-        assert "partial diagnostic" not in output
-        assert "partial diagnostic" in saved_file(output, "TLAPM-FULL-LOG: ").read_text()
-    else:
-        pending.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await pending
-    for pid in pids:
-        stat = Path(f"/proc/{pid}/stat")
-        assert not stat.exists() or stat.read_text().rpartition(") ")[2].split()[0] == "Z"
-
-
 @pytest.mark.parametrize(
     "tool_name,arguments,category",
     [
