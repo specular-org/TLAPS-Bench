@@ -59,10 +59,8 @@ a leader, a quorum and an arbitrary positive log index. The environment eventual
 stops election timeouts, keeps that leader in the same term, and stops crashes
 and RPC loss within the quorum; minority failures remain allowed. Persistence,
 retries and commitment are weakly fair. Receiving the request a retry sends,
-which starts at the leader's match index for that peer, is strongly fair, and so
-is receiving a successful acknowledgment that raises that match index. A
-rejected request, a stale duplicate or an acknowledgment that does not advance
-the match index discharges neither assumption.
+which starts at the leader's match index for that peer, and receiving a
+successful acknowledgment that raises that match index are strongly fair.
 
 Under those conditions, after finite disruption, a current-term entry at that
 index eventually becomes committed. These are explicit scheduling and failure
@@ -77,11 +75,6 @@ produces a liveness counterexample. These checks are finite regressions, not an
 unbounded TLAPS proof. Old eight-target results retain their original version;
 new nine-target runs start with fresh sessions and separate result directories.
 
-Three replays follow fair runs of the earlier receive assumptions in which entry
-2 is never committed. In `CommitLivenessReject.tla` the follower keeps rejecting
-a request that starts past its log. In `CommitLivenessLowAck.tla` the follower
-acknowledges its own commit index, below the entry, and the leader never
-receives that acknowledgment. In `CommitLivenessDuplicate.tla` the network keeps
-duplicating a stale request and the follower receives only that copy. Each loop
-returns to the same state with one more queued message. Under the current
-definitions, each run leaves a strongly fair delivery enabled but not taken.
+`CommitLivenessReject.tla`, `CommitLivenessLowAck.tla` and
+`CommitLivenessDuplicate.tla` replay runs that satisfy the earlier receive
+assumptions without committing the entry; the current assumptions exclude them.
