@@ -1,10 +1,10 @@
 ---- MODULE CommitLivenessDuplicate ----
 \* Same start as CommitLivenessLowAck, but server 1 receives the acknowledgment
 \* of index 1, and a duplicate of the first request stays in flight. Each loop
-\* iteration sends the request SendThrough(1, 2, 2) sends, which starts at index
-\* 2. The network duplicates the stale request, and server 2 only receives that
-\* copy, which it accepts. The new request accumulates and entry 2 is never
-\* committed.
+\* iteration sends the request SendThrough(1, 2, 2) sends, from match index 1.
+\* The network duplicates the stale request from index 0, and server 2 only
+\* receives that copy and answers it. The new request accumulates and entry 2 is
+\* never committed.
 EXTENDS etcd_raftDefs
 
 VARIABLES pc, k, snap
@@ -121,4 +121,9 @@ LoopEntry ==
     (pc = LoopStart /\ k > 0) =>
         /\ Rest = snap
         /\ messages = [m \in {Request(0), Request(1)} |-> IF m = Request(0) THEN 1 ELSE k]
+
+\* Under the current definitions, the delivery stays enabled but is never taken.
+Delivery == ReceiveThrough(Lead, Peer, Idx)
+Starved == (pc = LoopStart /\ k > 0) => ENABLED <<Delivery>>_vars
+NeverTaken == [][pc >= LoopStart => ~<<Delivery>>_vars]_FullVars
 ====

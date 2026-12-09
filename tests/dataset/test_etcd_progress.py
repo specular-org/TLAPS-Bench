@@ -126,20 +126,23 @@ def test_commit_progress(tmp_path, entry, case):
     assert ("Temporal property ProgressClaim was violated" in output) == (case in {"unfair", "fault"})
 
 
-# Fair runs of the earlier receive assumptions in which entry 2 is never
-# committed: (distinct states, TLC exit code, check that the current
-# assumptions break).
+# Fair runs of the earlier receive assumptions in which the entry is never
+# committed, with their distinct state counts. Under the current assumptions
+# each run leaves a strongly fair delivery enabled but never takes it.
 REPLAYS = {
-    "CommitLivenessReject": (34, 13, "Action property ReceiveTaken is violated"),
-    "CommitLivenessLowAck": (47, 12, "Invariant AckIdle is violated"),
-    "CommitLivenessDuplicate": (59, 13, "Action property ReceiveTaken is violated"),
+    "CommitLivenessReject": 34,
+    "CommitLivenessLowAck": 47,
+    "CommitLivenessDuplicate": 59,
+    "CommitLivenessGrow": 33,
 }
-REPLAY_CONFIG = CONSTANTS.replace("{1,2,3}", "{1,2}") + (
-    "SPECIFICATION ReplaySpec\n"
+REPLAY_CONSTANTS = CONSTANTS.replace("{1,2,3}", "{1,2}") + "SPECIFICATION ReplaySpec\n"
+EARLIER_CONFIG = REPLAY_CONSTANTS + (
     "INVARIANTS Pending FairIdle AckIdle LoopEntry\n"
     "PROPERTIES StepsAreNext StableInLoop SendTaken ReadyTaken ReceiveTaken\n"
 )
+CURRENT_CONFIG = REPLAY_CONSTANTS + "INVARIANTS LoopEntry Starved\nPROPERTIES StepsAreNext NeverTaken\n"
 EARLIER_RECEIVE = [
+    ("        /\\ m.mprevLogIndex + Len(m.mentries) = n\n", "        /\\ m.mprevLogIndex + Len(m.mentries) >= n\n"),
     ("        /\\ m.mprevLogIndex = matchIndex[l][j]\n", ""),
     ("m.msuccess /\\ m.mmatchIndex > matchIndex[l][j]", "m.msuccess /\\ m.mmatchIndex >= n"),
 ]
@@ -149,10 +152,9 @@ EARLIER_RECEIVE = [
 @pytest.mark.parametrize("replay", sorted(REPLAYS))
 def test_commit_liveness_excludes_replay(tmp_path, layout, replay):
     stage(tmp_path, replay, layout, flat_defs="etcd_raft_CommitLivenessDefs")
-    code, output = check(tmp_path, replay, REPLAY_CONFIG)
-    _, exit_code, violation = REPLAYS[replay]
-    assert code == exit_code, output
-    assert violation in output, output
+    code, output = check(tmp_path, replay, CURRENT_CONFIG)
+    assert code == 0, output
+    assert f", {REPLAYS[replay]} distinct states found" in output
 
 
 @pytest.mark.parametrize("replay", sorted(REPLAYS))
@@ -164,6 +166,6 @@ def test_replay_satisfies_earlier_assumptions(tmp_path, replay):
         assert text.count(current) == 1
         text = text.replace(current, earlier)
     defs.write_text(text)
-    code, output = check(tmp_path, replay, REPLAY_CONFIG)
+    code, output = check(tmp_path, replay, EARLIER_CONFIG)
     assert code == 0, output
-    assert f"{REPLAYS[replay][0]} distinct states found" in output
+    assert f", {REPLAYS[replay]} distinct states found" in output

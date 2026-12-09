@@ -582,7 +582,7 @@ ReceiveThrough(l, j, n) ==
         /\ m.mterm = currentTerm[l]
         /\ m.msubtype = "app"
         /\ m.mprevLogIndex < n
-        /\ m.mprevLogIndex + Len(m.mentries) >= n
+        /\ m.mprevLogIndex + Len(m.mentries) = n
         /\ m.mprevLogIndex = matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents

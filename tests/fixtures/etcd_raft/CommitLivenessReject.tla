@@ -88,4 +88,9 @@ LoopEntry ==
     (pc = LoopStart /\ k > 0) =>
         /\ Rest = snap
         /\ messages = [m \in {Accepted} |-> k]
+
+\* Under the current definitions, the delivery stays enabled but is never taken.
+Delivery == ReceiveThrough(Lead, Peer, Idx)
+Starved == (pc = LoopStart /\ k > 0) => ENABLED <<Delivery>>_vars
+NeverTaken == [][pc >= LoopStart => ~<<Delivery>>_vars]_FullVars
 ====

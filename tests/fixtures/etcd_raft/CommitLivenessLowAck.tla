@@ -1,9 +1,8 @@
 ---- MODULE CommitLivenessLowAck ----
 \* Server 2 commits index 1 as leader of term 1. Server 1 then leads term 2 and
-\* appends entry 2. Server 2 accepts each request SendThrough(1, 2, 2) sends;
-\* because it has already committed index 1, it acknowledges index 1, below
-\* entry 2. Server 1 never receives those acknowledgments, so entry 2 is never
-\* committed.
+\* appends entry 2. Server 2 answers each request SendThrough(1, 2, 2) sends
+\* with its commit index 1, below entry 2. Server 1 never receives those
+\* acknowledgments, so entry 2 is never committed.
 EXTENDS etcd_raftDefs
 
 VARIABLES pc, k, snap
@@ -106,4 +105,9 @@ LoopEntry ==
     (pc = LoopStart /\ k > 0) =>
         /\ Rest = snap
         /\ messages = [m \in {LowAck} |-> k]
+
+\* Under the current definitions, the delivery stays enabled but is never taken.
+Delivery == ReceiveAckThrough(Lead, Peer, Idx)
+Starved == (pc = LoopStart /\ k > 0) => ENABLED <<Delivery>>_vars
+NeverTaken == [][pc >= LoopStart => ~<<Delivery>>_vars]_FullVars
 ====

@@ -997,7 +997,7 @@
       "spec": {
         "format_version": 1,
         "task_id": "etcd_raft/etcd_raft.tla",
-        "source_sha256": "2d12666f427dab393e961a6f80fb6df4d2ca585b747a2aa6a22f80de286dd8bc",
+        "source_sha256": "0a017dc726f25e863b9ce10d7621a96ead5b67a8d10900281469e86556dcee8f",
         "proof_units": [
           {
             "task_id": "etcd_raft/etcd_raft_LogInv.tla",

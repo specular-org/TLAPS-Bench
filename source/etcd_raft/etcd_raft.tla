@@ -957,7 +957,7 @@ SendThrough(l, j, n) ==
     /\ AppendEntries(l, j, <<matchIndex[l][j] + 1, n + 1>>)
     /\ RecordEvents
 
-\* Deliver a request that starts at the match index, as SendThrough sends.
+\* Deliver the request SendThrough sends: from the match index through n.
 ReceiveThrough(l, j, n) ==
     /\ \E m \in DOMAIN messages :
         /\ m.mtype = AppendEntriesRequest
@@ -965,7 +965,7 @@ ReceiveThrough(l, j, n) ==
         /\ m.mterm = currentTerm[l]
         /\ m.msubtype = "app"
         /\ m.mprevLogIndex < n
-        /\ m.mprevLogIndex + Len(m.mentries) >= n
+        /\ m.mprevLogIndex + Len(m.mentries) = n
         /\ m.mprevLogIndex = matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents
