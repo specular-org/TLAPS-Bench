@@ -583,6 +583,7 @@ ReceiveThrough(l, j, n) ==
         /\ m.msubtype = "app"
         /\ m.mprevLogIndex < n
         /\ m.mprevLogIndex + Len(m.mentries) >= n
+        /\ m.mprevLogIndex = matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents
 
@@ -591,7 +592,7 @@ ReceiveAckThrough(l, j, n) ==
         /\ m.mtype = AppendEntriesResponse
         /\ m.msource = j /\ m.mdest = l
         /\ m.mterm = currentTerm[l]
-        /\ m.msuccess /\ m.mmatchIndex >= n
+        /\ m.msuccess /\ m.mmatchIndex > matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents
 
