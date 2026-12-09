@@ -957,6 +957,7 @@ SendThrough(l, j, n) ==
     /\ AppendEntries(l, j, <<matchIndex[l][j] + 1, n + 1>>)
     /\ RecordEvents
 
+\* Deliver the request SendThrough sends: from the match index through n.
 ReceiveThrough(l, j, n) ==
     /\ \E m \in DOMAIN messages :
         /\ m.mtype = AppendEntriesRequest
@@ -964,16 +965,18 @@ ReceiveThrough(l, j, n) ==
         /\ m.mterm = currentTerm[l]
         /\ m.msubtype = "app"
         /\ m.mprevLogIndex < n
-        /\ m.mprevLogIndex + Len(m.mentries) >= n
+        /\ m.mprevLogIndex + Len(m.mentries) = n
+        /\ m.mprevLogIndex = matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents
 
+\* Deliver a successful acknowledgment that raises the match index.
 ReceiveAckThrough(l, j, n) ==
     /\ \E m \in DOMAIN messages :
         /\ m.mtype = AppendEntriesResponse
         /\ m.msource = j /\ m.mdest = l
         /\ m.mterm = currentTerm[l]
-        /\ m.msuccess /\ m.mmatchIndex >= n
+        /\ m.msuccess /\ m.mmatchIndex > matchIndex[l][j]
         /\ Receive(m)
     /\ RecordEvents
 

@@ -29,7 +29,7 @@ CHECK_DEADLOCK FALSE
 """
 
 
-def stage(tmp_path, fixture, layout="module"):
+def stage(tmp_path, fixture, layout="module", flat_defs="etcd_raft_MoreUpToDateDefs"):
     if not shutil.which("java") or not (LIB / "tla2tools.jar").is_file():
         pytest.skip("TLC dependencies are not installed")
     text = (REPO / "tests/fixtures/etcd_raft" / f"{fixture}.tla").read_text()
@@ -46,7 +46,7 @@ def stage(tmp_path, fixture, layout="module"):
         )
         model = tmp_path / "etcd_raftModel.tla"
         shutil.copyfile(context / model.name, model)
-        defs = "etcd_raftDefs" if layout == "module" else "etcd_raft_MoreUpToDateDefs"
+        defs = "etcd_raftDefs" if layout == "module" else flat_defs
         shutil.copyfile(context / f"{defs}.tla", tmp_path / f"{defs}.tla")
         text = text.replace("EXTENDS etcd_raftDefs", f"EXTENDS {defs}")
     (tmp_path / f"{fixture}.tla").write_text(text)
@@ -124,3 +124,48 @@ def test_commit_progress(tmp_path, entry, case):
     code, output = check(tmp_path, "CommitProgress", config)
     assert code == (13 if case in {"unfair", "fault"} else 0), output
     assert ("Temporal property ProgressClaim was violated" in output) == (case in {"unfair", "fault"})
+
+
+# Fair runs of the earlier receive assumptions in which the entry is never
+# committed, with their distinct state counts. Under the current assumptions
+# each run leaves a strongly fair delivery enabled but never takes it.
+REPLAYS = {
+    "CommitLivenessReject": 34,
+    "CommitLivenessLowAck": 47,
+    "CommitLivenessDuplicate": 59,
+    "CommitLivenessGrow": 33,
+}
+REPLAY_CONSTANTS = CONSTANTS.replace("{1,2,3}", "{1,2}") + "SPECIFICATION ReplaySpec\n"
+EARLIER_CONFIG = REPLAY_CONSTANTS + (
+    "INVARIANTS Pending FairIdle AckIdle LoopEntry\n"
+    "PROPERTIES StepsAreNext StableInLoop SendTaken ReadyTaken ReceiveTaken\n"
+)
+CURRENT_CONFIG = REPLAY_CONSTANTS + "INVARIANTS LoopEntry Starved\nPROPERTIES StepsAreNext NeverTaken\n"
+EARLIER_RECEIVE = [
+    ("        /\\ m.mprevLogIndex + Len(m.mentries) = n\n", "        /\\ m.mprevLogIndex + Len(m.mentries) >= n\n"),
+    ("        /\\ m.mprevLogIndex = matchIndex[l][j]\n", ""),
+    ("m.msuccess /\\ m.mmatchIndex > matchIndex[l][j]", "m.msuccess /\\ m.mmatchIndex >= n"),
+]
+
+
+@pytest.mark.parametrize("layout", ["source", "flat", "module"])
+@pytest.mark.parametrize("replay", sorted(REPLAYS))
+def test_commit_liveness_excludes_replay(tmp_path, layout, replay):
+    stage(tmp_path, replay, layout, flat_defs="etcd_raft_CommitLivenessDefs")
+    code, output = check(tmp_path, replay, CURRENT_CONFIG)
+    assert code == 0, output
+    assert f", {REPLAYS[replay]} distinct states found" in output
+
+
+@pytest.mark.parametrize("replay", sorted(REPLAYS))
+def test_replay_satisfies_earlier_assumptions(tmp_path, replay):
+    stage(tmp_path, replay)
+    defs = tmp_path / "etcd_raftDefs.tla"
+    text = defs.read_text()
+    for current, earlier in EARLIER_RECEIVE:
+        assert text.count(current) == 1
+        text = text.replace(current, earlier)
+    defs.write_text(text)
+    code, output = check(tmp_path, replay, EARLIER_CONFIG)
+    assert code == 0, output
+    assert f", {REPLAYS[replay]} distinct states found" in output

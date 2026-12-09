@@ -58,9 +58,10 @@ prove leader election or unconditional availability. Its parameters range over
 a leader, a quorum and an arbitrary positive log index. The environment eventually
 stops election timeouts, keeps that leader in the same term, and stops crashes
 and RPC loss within the quorum; minority failures remain allowed. Persistence,
-retries and commitment are weakly fair. Processing relevant replication requests
-and successful acknowledgments is strongly fair, so an enabled RPC class cannot
-be perpetually starved by other traffic.
+retries and commitment are weakly fair. Receiving the request `SendThrough`
+sends, from the leader's match index for that peer through the entry, and
+receiving a successful acknowledgment that raises that match index are strongly
+fair.
 
 Under those conditions, after finite disruption, a current-term entry at that
 index eventually becomes committed. These are explicit scheduling and failure
@@ -74,3 +75,7 @@ are satisfiable. Removing commit fairness or replacing commitment with a no-op
 produces a liveness counterexample. These checks are finite regressions, not an
 unbounded TLAPS proof. Old eight-target results retain their original version;
 new nine-target runs start with fresh sessions and separate result directories.
+
+The `CommitLiveness*.tla` replays in `tests/fixtures/etcd_raft` satisfy the
+earlier receive assumptions without committing the entry; the current
+assumptions exclude them.
