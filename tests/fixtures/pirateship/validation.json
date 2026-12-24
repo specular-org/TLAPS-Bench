@@ -1,11 +1,12 @@
 {
   "upstream_commit": "19096c1de2f87c68a21311c9100a5bab423caa0e",
-  "benchmark_base_commit": "ef53d032e3d263a7e425c13bbc20e5eba5e3eabf",
-  "model_sha256": "89683b3f89223247831f3e8f087fc95d54e1c257498a6329f0710b8d854a23ff",
+  "benchmark_base_commit": "9c8eab8ab6951ab7e03a7ab61ac30a35a2361ebf",
+  "model_sha256": "6148aaacfd2b137b18ce726bc8d3d51615ac3d2b5ae94c0c6a1ed0aefe7565c1",
   "fixtures_sha256": {
     "RecursionComparison.tla": "d40ee359480fe99ab9b4b9dfd61cfd0eea65caa9aac9c11cf002cb8244155978",
     "RecursionProof.tla": "2c8ffd0dfa6d97e2708bcc3de8d7d9c76a0ed9aba33d6bdfbe10cb313a295b15",
-    "PirateShipScenarios.tla": "044d982153bbca98d75f00530c5521599b37bc27f86873c47a6a149c6c1254ac"
+    "PirateShipScenarios.tla": "0799a59261a7f5391ba87d416bfc1f98624eac4654ec5a1a0f81eeb6d0fb32ec",
+    "PirateShipCorrections.tla": "94078100f9088717b30a895e78f15da7eddaa98eac1d412ae8ffe9a0ded16a25"
   },
   "toolchain": {
     "tla2tools_jar_sha256": "ab4694601923fd5ac06452abbf847c366a5054a3d739552085edd6ed986c29ec",
@@ -34,31 +35,31 @@
       "states_generated": 11705,
       "distinct_states": 813,
       "queue_remaining": 0,
-      "log_sha256": "71702d547701700ba31509a41919c224a03ddefa87faea6a69f4a0378ef569ef"
+      "log_sha256": "d81b124dedc646ca527d22151556b99c3e004a2315ca23fa652955e9383d3f3c"
     },
     "Byzantine": {
       "configuration": "source/PirateShip/validation/Byzantine.cfg",
-      "states_generated": 319644,
-      "distinct_states": 12926,
+      "states_generated": 300324,
+      "distinct_states": 12119,
       "queue_remaining": 0,
-      "log_sha256": "39e5d6323e50c92ce577b425100c472c418943780d79f931094315c8f8d6dc2a"
+      "log_sha256": "e9ebb6970101a2b13fcfafd67d5753e8077a2be5750d5515496be9de0585d0b6"
     }
   },
   "reachable_scenarios": {
     "view_change_source": {
-      "transitions": 28,
-      "states_generated": 30,
-      "distinct_states": 29,
+      "transitions": 31,
+      "states_generated": 33,
+      "distinct_states": 32,
       "queue_remaining": 0,
-      "log_sha256": "1b7a3d9ec8c30fc0e2ed4aca224185c3afd1f1e98b635103d20121fb6d3970ff",
+      "log_sha256": "548e22901769ada2f44a0aeef839460c08f8fc40dfab367be795df9b062320e3",
       "coverage": "All selected safety properties; source Next conformance; completed schedule and nonempty audited prefixes at every honest replica."
     },
     "view_change_module": {
-      "transitions": 28,
-      "states_generated": 30,
-      "distinct_states": 29,
+      "transitions": 31,
+      "states_generated": 33,
+      "distinct_states": 32,
       "queue_remaining": 0,
-      "log_sha256": "b8253819d5cb549c52691a01061a544ab325b897ef32bd1310fd65610dbfdd18",
+      "log_sha256": "7dc071c662d21d579069694e359c402774acb78c0165a977fffb0df68297d0e8",
       "coverage": "All selected safety properties; source Next conformance; completed schedule and nonempty audited prefixes at every honest replica."
     },
     "byzantine_source": {
@@ -66,7 +67,7 @@
       "states_generated": 128,
       "distinct_states": 96,
       "queue_remaining": 0,
-      "log_sha256": "d9fb68366e97a463d012db30d273f2e6d184c372e23b97d13a8e0119732dddde",
+      "log_sha256": "76bd410f5771a3369682441dac0e4cdd98e56bd08800d6c76257cab8e4d07769",
       "coverage": "All selected safety properties; source Next conformance; completed schedule and nonempty audited prefixes at every honest replica."
     },
     "byzantine_module": {
@@ -74,8 +75,51 @@
       "states_generated": 128,
       "distinct_states": 96,
       "queue_remaining": 0,
-      "log_sha256": "e010786990bce7bc0bb4fd0ed4fbee7c69d4ba51275a0b7f6695373d3146dd9c",
+      "log_sha256": "03030fb98c5adfa56b68074a6d0b68655719e4a1eedf0feacf690d8c6fadf81d",
       "coverage": "All selected safety properties; source Next conformance; completed schedule and nonempty audited prefixes at every honest replica."
+    }
+  },
+  "protocol_corrections": {
+    "CommitRollback": {
+      "transitions": 32,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": [
+        "CommittedBranchAppendOnlyProp"
+      ]
+    },
+    "CommitConflict": {
+      "transitions": 37,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": [
+        "BranchInv"
+      ]
+    },
+    "CommitAfterView0": {
+      "transitions": 40,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": [
+        "BranchInv"
+      ]
+    },
+    "AuditRollback": {
+      "transitions": 58,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": [
+        "AuditBranchInv",
+        "AuditedBranchAppendOnlyProp"
+      ]
+    },
+    "EquivocatedVote": {
+      "transitions": 21,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": [
+        "AuditedBranchAppendOnlyProp"
+      ]
+    },
+    "FastAudit": {
+      "transitions": 20,
+      "corrected": "all selected safety properties hold in source and module contexts",
+      "violated_without_corrections": []
     }
   },
   "counterexample": {

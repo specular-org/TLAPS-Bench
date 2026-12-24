@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import re
 import shutil
@@ -30,6 +31,14 @@ INVARIANTS = [
     "ViewStabilizationInv",
 ]
 PROPERTIES = ["CommittedBranchAppendOnlyProp", "AuditedBranchAppendOnlyProp", "MonotonicAuditedIndexProp"]
+# Targets that each scenario violates when protocol-corrections.json is not applied.
+VIOLATIONS = {
+    "CommitRollback": ["CommittedBranchAppendOnlyProp"],
+    "CommitConflict": ["BranchInv"],
+    "CommitAfterView0": ["BranchInv"],
+    "AuditRollback": ["AuditBranchInv", "AuditedBranchAppendOnlyProp"],
+    "EquivocatedVote": ["AuditedBranchAppendOnlyProp"],
+}
 CONSTANTS = """CONSTANTS
     R = {0,1,2,3}
     BR = {3}
@@ -56,6 +65,14 @@ def stage(directory, context="source"):
         paths = [flat / p for p in [key, *entry["context"]]]
     for path in paths:
         shutil.copyfile(path, directory / path.name)
+
+
+def uncorrected_model():
+    """The upstream protocol with only the proof compatibility edits."""
+    spec = importlib.util.spec_from_file_location("pirateship_prepare", SOURCE / "prepare.py")
+    prepare = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prepare)
+    return prepare.render(["tlaps-compatibility.json"])
 
 
 def tlc(directory, module, config, extra=(), timeout=120):
@@ -170,6 +187,46 @@ def test_reachable_protocol_scenarios(tmp_path, context, scenario):
         + "PROPERTIES Allowed Completion\nCHECK_DEADLOCK FALSE\n"
     )
     complete(*tlc(tmp_path, "PirateShipScenarios", config))
+
+
+def correction_config(scenario, checks):
+    replicas, byzantine, u = ("0,1,2,3,4,5", "5", 2) if scenario == "EquivocatedVote" else ("0,1,2,3", "", 1)
+    return f"""CONSTANTS
+    R = {{{replicas}}}
+    BR = {{{byzantine}}}
+    u = {u}
+    fsafe = 1
+    Txs = {{1,2}}
+    MaxByzActions = 1
+    Scenario = "{scenario}"
+SPECIFICATION CorrectionSpec
+CHECK_DEADLOCK FALSE
+{checks}
+"""
+
+
+@pytest.mark.parametrize("context", ["source", "module"])
+@pytest.mark.parametrize("scenario", [*VIOLATIONS, "FastAudit"])
+def test_corrected_protocol_scenarios(tmp_path, context, scenario):
+    stage(tmp_path, context)
+    shutil.copyfile(FIXTURES / "PirateShipCorrections.tla", tmp_path / "PirateShipCorrections.tla")
+    checks = CHECKS + "INVARIANT FastPathAudits\nPROPERTIES Allowed Completion\n"
+    complete(*tlc(tmp_path, "PirateShipCorrections", correction_config(scenario, checks)))
+
+
+@pytest.mark.parametrize(
+    ("scenario", "target"), [(scenario, target) for scenario, targets in VIOLATIONS.items() for target in targets]
+)
+def test_uncorrected_protocol_violates_targets(tmp_path, scenario, target):
+    stage(tmp_path)
+    (tmp_path / "PirateShip.tla").write_text(uncorrected_model())
+    shutil.copyfile(FIXTURES / "PirateShipCorrections.tla", tmp_path / "PirateShipCorrections.tla")
+    allowed = correction_config(scenario, "PROPERTIES Allowed Completion")
+    complete(*tlc(tmp_path, "PirateShipCorrections", allowed))
+    kind = "INVARIANT" if target in INVARIANTS else "PROPERTY"
+    code, text = tlc(tmp_path, "PirateShipCorrections", correction_config(scenario, f"{kind} {target}"))
+    assert code in (12, 13), text
+    assert f"{target} is violated" in text, text
 
 
 @pytest.mark.parametrize("configuration", ["Crash", "Byzantine"])

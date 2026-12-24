@@ -8,7 +8,8 @@ collection remains unchanged. Preview with
 The original `pirateship.tla` is preserved byte-for-byte under `upstream/`.
 `upstream.json` pins its commit and SHA-256 and records the adapted model hash.
 `prepare.py` applies six exact, reviewable replacements from
-`tlaps-compatibility.json` to produce `PirateShip.tla`.
+`tlaps-compatibility.json` and four from `protocol-corrections.json` to produce
+`PirateShip.tla`.
 
 The upstream TLA+ repository added an
 [MIT license](https://github.com/PirateshipOrg/pirateship-tla/blob/0f647dbe8287a09ba123dca55781dee1b35153fe/LICENSE)
@@ -26,7 +27,9 @@ entry omission and leader equivocation. These actions share a natural-number
 `MaxByzActions` budget. That parameter remains symbolic; its value of two in
 some validation configurations is not a theorem assumption.
 
-The theorem retains the original `Init`, `Next`, and `Fairness`. No loss,
+The theorem retains the original `Init`, `Fairness`, and set of actions; the
+corrections below change when `ReceiveEntries` and `ReceiveVote` commit or audit
+a batch and which votes they count. No loss,
 reordering, retransmission, crash/recovery implementation detail, or additional
 Byzantine action is introduced. The model supports crash-fault reasoning through
 its scheduling abstraction; it does not contain an explicit crash/restart state
@@ -76,6 +79,31 @@ configurations with `Txs = {1,2}` execute the Byzantine actions.
 No bound on replica count, transaction count, view numbers, branch lengths, or
 execution length is added to the proof tasks. `Txs` is not required to be finite.
 
+## Protocol corrections
+
+The pinned model violates four of the eleven targets: `BranchInv`,
+`CommittedBranchAppendOnlyProp`, `AuditBranchInv`, and
+`AuditedBranchAppendOnlyProp`. Three rules are weaker than in the
+[PirateShip paper](https://arxiv.org/abs/2602.05346v2);
+[pirateship-tla#39](https://github.com/PirateshipOrg/pirateship-tla/issues/39)
+reports the first one. `protocol-corrections.json` changes them as follows:
+
+- Commit: the committed prefix must extend a QC over the current view's NewView
+  batch (Appendix A.4). Otherwise the next leader can prefer a branch without it.
+- Audit: both QCs of the slow path, and all votes of the fast path, must come
+  from the current view (Section 4.2). The QC over the NewView batch does not
+  take the fast path (Appendix A.3). Otherwise a batch can be audited through a
+  QC that a later view has superseded.
+- Votes: the leader counts a vote only if the voted branch is a prefix of its
+  own. Upstream compares lengths only, so a vote for an equivocated batch counts
+  for a different batch at the same index.
+
+View 0 has no NewView batch, so the NewView conditions do not apply to it.
+The paper enables the fast path only when `N - u > 2 * fsafe`, to outvote forged
+view-change messages. The model has no action that forges one, so no such premise
+is added.
+The property definitions and theorem statements are unchanged.
+
 ## Recursive-function adaptation
 
 `RUnanimity(i,S)` becomes a curried recursive function: its first domain is
@@ -114,14 +142,17 @@ The regression suite checks:
   the adapted source and both generated layouts, and invalid action budgets.
 - Recursive-operator/function agreement on the finite input family above.
 - TLAPS recursion obligations in both source and generated module contexts.
-- A 28-transition scenario reaching audited prefixes and preserving them over
+- A 31-transition scenario reaching audited prefixes and preserving them over
   a view change, with audit progress checked before and after the change.
 - A 31-transition scenario exercising equivocation, a view change, and entry
   omission, then reaching nonempty audited prefixes at every honest replica. Both scenarios check every selected property and `Init /\ [][Next]_vars`
   against the actual source and generated models. Fixture fairness ensures the
   prescribed schedule completes; it is not a protocol liveness proof.
+- Five executions that violate the four targets above without
+  `protocol-corrections.json` and satisfy all eleven with it, and one in which
+  unanimous votes audit a batch on the fast path after a view change.
 - Complete constrained exploration of a three-replica crash-fault instance
-  (813 distinct states) and a four-replica Byzantine instance (12,926 distinct
+  (813 distinct states) and a four-replica Byzantine instance (12,119 distinct
   states). The former allows one view change and one batch; the latter allows
   two Byzantine actions and two batches in view zero. Both bound each channel
   to one queued message and use `Txs = {1,2}`. Longer audit and view-change paths

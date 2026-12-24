@@ -1,0 +1,18 @@
+[
+  {
+    "before": "\\* Checks if a branch b is well formed e.g. views are monotonically increasing\n",
+    "after": "\\* Branch b with only the auditQCs formed in view v. The audit rules combine QCs and votes from one view only:\n\\* a QC from an earlier view may have been superseded in a view that the current quorum has not seen.\nWithQCsFrom(b, v) ==\n    [i \\in DOMAIN b |->\n        IF b[i].view = v THEN b[i] ELSE [b[i] EXCEPT !.auditQC = {}, !.auditQCVotes = {}]]\n\n\\* True iff index n of b extends an auditQC over the NewView batch of view v. A later leader prefers such a\n\\* branch to every branch whose auditQCs are all older. View 0 has no NewView batch and is always stable.\nExtendsStableView(b, v, n) ==\n    v = 0 \\/ \\E i \\in 1..n : b[i].view = v /\\ IsAuditQC(b[i])\n\n\\* The indexes audited by the votes of all replicas in view v, without a second QC.\n\\* The QC over the NewView batch itself does not take this fast path.\nFastAuditIndexes(b, v, idx, r) ==\n    {n \\in HighestUnanimity(WithQCsFrom(b, v), idx, r) : ExtendsStableView(b, v, n)}\n\n\\* Checks if a branch b is well formed e.g. views are monotonically increasing\n"
+  },
+  {
+    "before": "    /\\ LET AuditIndex == HighestQCOverQC(branch'[r])\n           fastAuditIndexes == HighestUnanimity(branch'[r], 0, r)\n",
+    "after": "    \\* both quorum certificates must be from the current view\n    /\\ LET AuditIndex == HighestQCOverQC(WithQCsFrom(branch'[r], view[r]))\n           fastAuditIndexes == FastAuditIndexes(branch'[r], view[r], 0, r)\n"
+  },
+  {
+    "before": "    /\\ prepareQC' = [prepareQC EXCEPT \n        ![p][r] = IF @ \\leq Len(Head(network[p][r]).branch)\n",
+    "after": "    \\* a vote only counts for the branch it was cast on: an equivocating leader may receive votes for another one\n    /\\ prepareQC' = [prepareQC EXCEPT \n        ![p][r] = IF /\\ @ \\leq Len(Head(network[p][r]).branch)\n                     /\\ IsPrefix(Head(network[p][r]).branch, branch[p])\n"
+  },
+  {
+    "before": "            /\\ commitIndex' = [commitIndex EXCEPT ![p] = \n                MaxQuorum(CQ, branch[p], prepareQC'[p], @)]\n            /\\ LET AuditIndex == HighestAuditQC(SubSeq(branch[p], 1, MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))\n                   fastAuditIndexes == HighestUnanimity(branch[p], prepareQC'[p][r], r)\n",
+    "after": "            \\* the committed prefix must extend the QC over this view's NewView batch\n            /\\ LET CommitIndex == MaxQuorum(CQ, branch[p], prepareQC'[p], commitIndex[p])\n               IN commitIndex' = [commitIndex EXCEPT ![p] =\n                    IF ExtendsStableView(branch[p], view[p], CommitIndex) THEN CommitIndex ELSE @]\n            /\\ LET AuditIndex == HighestAuditQC(SubSeq(WithQCsFrom(branch[p], view[p]), 1,\n                                    MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))\n                   fastAuditIndexes == FastAuditIndexes(branch[p], view[p], prepareQC'[p][r], r)\n"
+  }
+]

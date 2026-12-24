@@ -260,6 +260,22 @@ QuorumScan(Q, b, m, default) ==
 MaxQuorum(Q, b, m, default) ==
     QuorumScan(Q, b, m, default)[Len(b)]
 
+\* Branch b with only the auditQCs formed in view v. The audit rules combine QCs and votes from one view only:
+\* a QC from an earlier view may have been superseded in a view that the current quorum has not seen.
+WithQCsFrom(b, v) ==
+    [i \in DOMAIN b |->
+        IF b[i].view = v THEN b[i] ELSE [b[i] EXCEPT !.auditQC = {}, !.auditQCVotes = {}]]
+
+\* True iff index n of b extends an auditQC over the NewView batch of view v. A later leader prefers such a
+\* branch to every branch whose auditQCs are all older. View 0 has no NewView batch and is always stable.
+ExtendsStableView(b, v, n) ==
+    v = 0 \/ \E i \in 1..n : b[i].view = v /\ IsAuditQC(b[i])
+
+\* The indexes audited by the votes of all replicas in view v, without a second QC.
+\* The QC over the NewView batch itself does not take this fast path.
+FastAuditIndexes(b, v, idx, r) ==
+    {n \in HighestUnanimity(WithQCsFrom(b, v), idx, r) : ExtendsStableView(b, v, n)}
+
 \* Checks if a branch b is well formed e.g. views are monotonically increasing
 WellFormedBranch(b) ==
     \A i \in DOMAIN b :
@@ -311,8 +327,9 @@ ReceiveEntries(r, p) ==
     \* the only time a commit index can decrease is on the receipt of a NewView message if there's been a byz attack
     /\ commitIndex' = [commitIndex EXCEPT ![r] = Max2(@, HighestCommitQC(branch'[r]))]
     \* assumes that a replica can safely consider a transaction audited if there's a quorum certificate over a quorum certificate
-    /\ LET AuditIndex == HighestQCOverQC(branch'[r])
-           fastAuditIndexes == HighestUnanimity(branch'[r], 0, r)
+    \* both quorum certificates must be from the current view
+    /\ LET AuditIndex == HighestQCOverQC(WithQCsFrom(branch'[r], view[r]))
+           fastAuditIndexes == FastAuditIndexes(branch'[r], view[r], 0, r)
        IN auditIndex' = [auditIndex EXCEPT ![r] = Max({@} \cup {AuditIndex} \cup fastAuditIndexes) ]
     /\ UNCHANGED <<leader, view, prepareQC, byzActions, viewStable>>
 
@@ -369,8 +386,10 @@ ReceiveVote(p, r) ==
     /\ network[p][r] # <<>>
     /\ Head(network[p][r]).type = "Vote"
     /\ view[p] = Head(network[p][r]).view
+    \* a vote only counts for the branch it was cast on: an equivocating leader may receive votes for another one
     /\ prepareQC' = [prepareQC EXCEPT 
-        ![p][r] = IF @ \leq Len(Head(network[p][r]).branch)
+        ![p][r] = IF /\ @ \leq Len(Head(network[p][r]).branch)
+                     /\ IsPrefix(Head(network[p][r]).branch, branch[p])
         THEN Len(Head(network[p][r]).branch)
         ELSE @]
     \* we remove the Vote message.
@@ -380,10 +399,13 @@ ReceiveVote(p, r) ==
             IF @ THEN @ ELSE CheckViewStability(p)]
     \* If view is stable, then the leader can update its commit indexes
     /\ IF viewStable'[p] THEN 
-            /\ commitIndex' = [commitIndex EXCEPT ![p] = 
-                MaxQuorum(CQ, branch[p], prepareQC'[p], @)]
-            /\ LET AuditIndex == HighestAuditQC(SubSeq(branch[p], 1, MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))
-                   fastAuditIndexes == HighestUnanimity(branch[p], prepareQC'[p][r], r)
+            \* the committed prefix must extend the QC over this view's NewView batch
+            /\ LET CommitIndex == MaxQuorum(CQ, branch[p], prepareQC'[p], commitIndex[p])
+               IN commitIndex' = [commitIndex EXCEPT ![p] =
+                    IF ExtendsStableView(branch[p], view[p], CommitIndex) THEN CommitIndex ELSE @]
+            /\ LET AuditIndex == HighestAuditQC(SubSeq(WithQCsFrom(branch[p], view[p]), 1,
+                                    MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))
+                   fastAuditIndexes == FastAuditIndexes(branch[p], view[p], prepareQC'[p][r], r)
                IN auditIndex' = [auditIndex EXCEPT ![p] = Max({@} \cup fastAuditIndexes \cup {AuditIndex}) ]
         ELSE UNCHANGED <<commitIndex, auditIndex>>
     /\ UNCHANGED <<view, branch, leader, byzActions>>

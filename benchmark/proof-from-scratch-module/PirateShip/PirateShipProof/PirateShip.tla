@@ -205,6 +205,16 @@ QuorumScan(Q, b, m, default) ==
 MaxQuorum(Q, b, m, default) ==
     QuorumScan(Q, b, m, default)[Len(b)]
 
+WithQCsFrom(b, v) ==
+    [i \in DOMAIN b |->
+        IF b[i].view = v THEN b[i] ELSE [b[i] EXCEPT !.auditQC = {}, !.auditQCVotes = {}]]
+
+ExtendsStableView(b, v, n) ==
+    v = 0 \/ \E i \in 1..n : b[i].view = v /\ IsAuditQC(b[i])
+
+FastAuditIndexes(b, v, idx, r) ==
+    {n \in HighestUnanimity(WithQCsFrom(b, v), idx, r) : ExtendsStableView(b, v, n)}
+
 WellFormedBranch(b) ==
     \A i \in DOMAIN b :
         
@@ -252,9 +262,9 @@ ReceiveEntries(r, p) ==
         ]
 
     /\ commitIndex' = [commitIndex EXCEPT ![r] = Max2(@, HighestCommitQC(branch'[r]))]
-    
-    /\ LET AuditIndex == HighestQCOverQC(branch'[r])
-           fastAuditIndexes == HighestUnanimity(branch'[r], 0, r)
+
+    /\ LET AuditIndex == HighestQCOverQC(WithQCsFrom(branch'[r], view[r]))
+           fastAuditIndexes == FastAuditIndexes(branch'[r], view[r], 0, r)
        IN auditIndex' = [auditIndex EXCEPT ![r] = Max({@} \cup {AuditIndex} \cup fastAuditIndexes) ]
     /\ UNCHANGED <<leader, view, prepareQC, byzActions, viewStable>>
 
@@ -304,8 +314,10 @@ ReceiveVote(p, r) ==
     /\ network[p][r] # <<>>
     /\ Head(network[p][r]).type = "Vote"
     /\ view[p] = Head(network[p][r]).view
+    
     /\ prepareQC' = [prepareQC EXCEPT 
-        ![p][r] = IF @ \leq Len(Head(network[p][r]).branch)
+        ![p][r] = IF /\ @ \leq Len(Head(network[p][r]).branch)
+                     /\ IsPrefix(Head(network[p][r]).branch, branch[p])
         THEN Len(Head(network[p][r]).branch)
         ELSE @]
     
@@ -315,10 +327,13 @@ ReceiveVote(p, r) ==
             IF @ THEN @ ELSE CheckViewStability(p)]
     
     /\ IF viewStable'[p] THEN 
-            /\ commitIndex' = [commitIndex EXCEPT ![p] = 
-                MaxQuorum(CQ, branch[p], prepareQC'[p], @)]
-            /\ LET AuditIndex == HighestAuditQC(SubSeq(branch[p], 1, MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))
-                   fastAuditIndexes == HighestUnanimity(branch[p], prepareQC'[p][r], r)
+            
+            /\ LET CommitIndex == MaxQuorum(CQ, branch[p], prepareQC'[p], commitIndex[p])
+               IN commitIndex' = [commitIndex EXCEPT ![p] =
+                    IF ExtendsStableView(branch[p], view[p], CommitIndex) THEN CommitIndex ELSE @]
+            /\ LET AuditIndex == HighestAuditQC(SubSeq(WithQCsFrom(branch[p], view[p]), 1,
+                                    MaxQuorum(AQ, branch[p], prepareQC'[p], 0)))
+                   fastAuditIndexes == FastAuditIndexes(branch[p], view[p], prepareQC'[p][r], r)
                IN auditIndex' = [auditIndex EXCEPT ![p] = Max({@} \cup fastAuditIndexes \cup {AuditIndex}) ]
         ELSE UNCHANGED <<commitIndex, auditIndex>>
     /\ UNCHANGED <<view, branch, leader, byzActions>>
