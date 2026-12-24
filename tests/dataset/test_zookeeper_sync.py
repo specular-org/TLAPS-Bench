@@ -176,3 +176,59 @@ INVARIANTS ServingMatches Checkpoints {invariants}
     )
     (tmp_path / "check.log").write_text(result.stdout)
     assert result.returncode == 0, result.stdout
+
+
+def run_resync(tmp_path, task, scenario, servers, properties, revoke=True):
+    module, files, invariants = task
+    for path in files:
+        shutil.copy(path, tmp_path)
+    if not revoke:
+        model = next(path for path in tmp_path.glob("ZkV3_7_0*.tla") if "RevokeAckSid(his" in path.read_text())
+        text = model.read_text()
+        assert text.count("!.ackSid = @ \\ {target}") == 1
+        model.write_text(text.replace("!.ackSid = @ \\ {target}", "!.ackSid = @"))
+    fixtures = REPO / "tests/fixtures/zookeeper_sync"
+    replay = (fixtures / "ConfirmedHistoryReplay.tla").read_text()
+    (tmp_path / "ConfirmedHistoryReplay.tla").write_text(replay.replace("EXTENDS ZkV3_7_0\n", f"EXTENDS {module}\n"))
+    shutil.copy(fixtures / "ResyncAcks.tla", tmp_path)
+    config = f"""SPECIFICATION ResyncSpec
+CONSTANTS {servers} MAXEPOCH=3
+Scenario="{scenario}"
+Value <- RequestValues
+CHECK_DEADLOCK FALSE
+PROPERTY ResyncCompleted {properties}
+INVARIANTS ConfirmedOnQuorum ResyncCheckpoints {invariants}
+"""
+    (tmp_path / "ResyncAcks.cfg").write_text(config)
+    cp = os.pathsep.join(str(LIB / name) for name in ["tla2tools.jar", "community", "tlapm"])
+    result = subprocess.run(
+        ["java", "-XX:+UseParallelGC", "-Xmx1g", "-cp", cp, "tlc2.TLC", "-workers", "1", "ResyncAcks"],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=60,
+    )
+    (tmp_path / "check.log").write_text(result.stdout)
+    return result
+
+
+@pytest.mark.parametrize("scenario", ["trunc", "snap"])
+@pytest.mark.parametrize("revoke", [True, False])
+def test_resync_revokes_acks(tmp_path, scenario, revoke, confirmed_history_task):
+    """A follower that dropped a proposal during synchronization must ACK it again."""
+    servers = "B=B C=C D=D E=E T=T Server={B,C,D,E,T} NullPoint=NullPoint"
+    properties = "Spec KeepsConfirmed" if scenario == "trunc" else "KeepsConfirmed"
+    result = run_resync(tmp_path, confirmed_history_task, scenario, servers, properties, revoke)
+    if revoke:
+        assert result.returncode == 0, result.stdout
+    else:
+        assert result.returncode == 12, result.stdout
+        assert "Invariant ConfirmedOnQuorum is violated" in result.stdout
+
+
+def test_unconnected_follower_crash(tmp_path, confirmed_history_task):
+    """With integer IDs, TLC rejects comparing a server to a set of servers."""
+    servers = "B=1 C=2 D=3 E=4 T=5 Server={1,2,3,4,5} NullPoint=0"
+    result = run_resync(tmp_path, confirmed_history_task, "elected-crash", servers, "Spec ClearsOwnQueues")
+    assert result.returncode == 0, result.stdout

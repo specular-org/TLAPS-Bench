@@ -463,7 +463,7 @@ NodeCrash(i) ==
                              /\ UNCHANGED <<electing, connecting, ackldRecv>>
                     \/ /\ ~connectedWithLeader
                        /\ FollowerShutdown(i)
-                       /\ CleanInputBuffer({i})
+                       /\ CleanInputBuffer(i)
                        /\ UNCHANGED <<learners, forwarding, connecting, electing, ackldRecv>>
            \/ /\ IsLeader(i)
               /\ LeaderShutdown(i)
@@ -599,6 +599,10 @@ UpdateAckSid(his, lastSeenIndex, target) ==
         IF Len(his) = 0 \/ lastSeenIndex = 0 THEN his
         ELSE UpdateAckSidHelper(his, 1, Minimum( { Len(his), lastSeenIndex} ), target)
 
+RevokeAckSid(his, lastSeenIndex, target) ==
+        [k \in 1..Len(his) |-> IF k <= lastSeenIndex THEN his[k]
+                               ELSE [his[k] EXCEPT !.ackSid = @ \ {target}]]
+
 ZxidToIndexHepler(his, zxid, cur, appeared) == 
         LET matches == {i \in cur..Len(his) : TxnZxidEqual(his[i], zxid)}
         IN IF appeared = TRUE THEN (IF matches = {} THEN Len(his) + 1 ELSE -1)
@@ -676,9 +680,10 @@ SendSyncMsgs(i, j, lastSeenZxid, lastSeenIndex, mode, needRemoveHead) ==
               /\ proposalMsgsLog' = proposalMsgsLog \union set_forChecking
         /\ forwarding' = [forwarding EXCEPT ![i] = @ \union {j} ]
         /\ \/ /\ mode = TRUNC \/ mode = DIFF 
-              /\ history' = [history EXCEPT ![i] = UpdateAckSid(@, lastSeenIndex, j) ]
+              /\ history' = [history EXCEPT ![i] =
+                                 RevokeAckSid(UpdateAckSid(@, lastSeenIndex, j), lastSeenIndex, j) ]
            \/ /\ mode = SNAP
-              /\ UNCHANGED history 
+              /\ history' = [history EXCEPT ![i] = RevokeAckSid(@, lastSeenIndex, j) ] 
 
 SyncFollower(i, j, peerLastZxid, needRemoveHead) ==
         LET 

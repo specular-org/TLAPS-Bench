@@ -677,7 +677,7 @@ NodeCrash(i) ==
                              /\ UNCHANGED <<electing, connecting, ackldRecv>>
                     \/ /\ ~connectedWithLeader
                        /\ FollowerShutdown(i)
-                       /\ CleanInputBuffer({i})
+                       /\ CleanInputBuffer(i)
                        /\ UNCHANGED <<learners, forwarding, connecting, electing, ackldRecv>>
            \/ /\ IsLeader(i)
               /\ LeaderShutdown(i)
@@ -832,6 +832,13 @@ UpdateAckSid(his, lastSeenIndex, target) ==
         IF Len(his) = 0 \/ lastSeenIndex = 0 THEN his
         ELSE UpdateAckSidHelper(his, 1, Minimum( { Len(his), lastSeenIndex} ), target)
 
+\* A learner synced to lastSeenIndex is sent every later entry again, so its
+\* earlier ACKs of those entries no longer count towards a quorum.
+\* This differs from release 3.7.0, which keeps them (ZOOKEEPER-5143).
+RevokeAckSid(his, lastSeenIndex, target) ==
+        [k \in 1..Len(his) |-> IF k <= lastSeenIndex THEN his[k]
+                               ELSE [his[k] EXCEPT !.ackSid = @ \ {target}]]
+
 \* return -1: this zxid appears at least twice; Len(his) + 1: does not exist;
 \* 1 ~ Len(his): exists and appears just once.
 ZxidToIndexHepler(his, zxid, cur, appeared) == 
@@ -930,9 +937,10 @@ SendSyncMsgs(i, j, lastSeenZxid, lastSeenIndex, mode, needRemoveHead) ==
               /\ proposalMsgsLog' = proposalMsgsLog \union set_forChecking
         /\ forwarding' = [forwarding EXCEPT ![i] = @ \union {j} ]
         /\ \/ /\ mode = TRUNC \/ mode = DIFF 
-              /\ history' = [history EXCEPT ![i] = UpdateAckSid(@, lastSeenIndex, j) ]
+              /\ history' = [history EXCEPT ![i] =
+                                 RevokeAckSid(UpdateAckSid(@, lastSeenIndex, j), lastSeenIndex, j) ]
            \/ /\ mode = SNAP
-              /\ UNCHANGED history \* txns before minCommitted don't need to be committed again
+              /\ history' = [history EXCEPT ![i] = RevokeAckSid(@, lastSeenIndex, j) ] \* txns before minCommitted don't need to be committed again
 
 (* Leader syncs with follower by sending DIFF/TRUNC/SNAP/PROPOSAL/COMMIT/NEWLEADER.
    See syncFollower in LearnerHandler for details. *)
