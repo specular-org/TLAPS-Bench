@@ -9,6 +9,7 @@ Step(n, action) == /\ phase = n /\ action /\ phase' = n + 1
 Send(p, tx) == /\ SendEntries(p) /\ Last(branch'[p]).tx = <<tx>>
 
 \* Reach audited prefixes, then replace the leader while preserving them.
+\* Replicas audit again once two QCs from the new view are in place.
 ViewChangePath ==
     \/ Step(0, Send(0, 2))
     \/ Step(1, ReceiveEntries(1, 0))
@@ -38,6 +39,9 @@ ViewChangePath ==
     \/ Step(25, ReceiveVote(Leader(1), 0))
     \/ Step(26, ReceiveEntries(2, Leader(1)))
     \/ Step(27, ReceiveVote(Leader(1), 2))
+    \/ Step(28, Send(Leader(1), 2))
+    \/ Step(29, ReceiveEntries(0, Leader(1)))
+    \/ Step(30, ReceiveEntries(2, Leader(1)))
 
 \* Both modeled Byzantine action families execute, with honest replicas
 \* temporarily observing different uncommitted transactions.
@@ -75,7 +79,7 @@ ByzantinePath ==
     \/ Step(29, ReceiveEntries(2, Leader(1)))
     \/ Step(30, ReceiveVote(Leader(1), 2))
 
-EndPhase == IF Scenario = "Byzantine" THEN 31 ELSE 28
+EndPhase == 31
 Continue ==
     \/ IF Scenario = "Byzantine" THEN ByzantinePath ELSE ViewChangePath
     \/ /\ phase = EndPhase /\ UNCHANGED <<vars, phase>>

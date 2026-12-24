@@ -9,8 +9,11 @@
   },
   "proof_model": {
     "file": "PirateShip.tla",
-    "sha256": "89683b3f89223247831f3e8f087fc95d54e1c257498a6329f0710b8d854a23ff",
-    "rules": "tlaps-compatibility.json",
+    "sha256": "6148aaacfd2b137b18ce726bc8d3d51615ac3d2b5ae94c0c6a1ed0aefe7565c1",
+    "rules": [
+      "tlaps-compatibility.json",
+      "protocol-corrections.json"
+    ],
     "renderer": "prepare.py"
   },
   "license": {
@@ -25,6 +28,7 @@
   "adaptations": [
     "Rename the module to PirateShip.",
     "Make finite replicas, natural Byzantine action budget, and transaction 1 membership explicit.",
-    "Replace two recursive operators with recursive functions; keep FIFO reliable channels and all protocol actions and properties."
+    "Replace two recursive operators with recursive functions; keep FIFO reliable channels and all protocol properties.",
+    "Correct the commit, audit, and vote-counting rules to match sections 4.2, A.3, and A.4 of arXiv:2602.05346v2 (PirateshipOrg/pirateship-tla#39)."
   ]
 }
